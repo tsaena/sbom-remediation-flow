@@ -1,0 +1,27 @@
+{
+  "vulns": [
+    {
+      "id": "CVE-UNBOUNDED",
+      "summary": "Has a listed fix and a later unbounded introduced window",
+      "affected": [
+        {
+          "package": {
+            "name": "demo",
+            "ecosystem": "PyPI",
+            "purl": "pkg:pypi/demo"
+          },
+          "ranges": [
+            {
+              "type": "ECOSYSTEM",
+              "events": [
+                { "introduced": "0" },
+                { "fixed": "2.5" },
+                { "introduced": "3.0" }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

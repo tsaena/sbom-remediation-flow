@@ -1,0 +1,27 @@
+{
+  "vulns": [
+    {
+      "id": "OSV-WITHDRAWN-1",
+      "summary": "Withdrawn record should never become a finding",
+      "withdrawn": "2024-01-01T00:00:00Z",
+      "affected": [
+        {
+          "package": {
+            "name": "demo",
+            "ecosystem": "PyPI",
+            "purl": "pkg:pypi/demo"
+          },
+          "ranges": [
+            {
+              "type": "ECOSYSTEM",
+              "events": [
+                { "introduced": "0" },
+                { "fixed": "2.0.0" }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

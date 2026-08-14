@@ -1,0 +1,12 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "metadata": {
+    "component": {
+      "type": "application",
+      "name": "my-app",
+      "version": "0.1.0"
+    }
+  },
+  "components": []
+}

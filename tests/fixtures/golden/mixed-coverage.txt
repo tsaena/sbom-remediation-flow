@@ -1,0 +1,39 @@
+SBOM: SBOM_PATH
+Components seen: 1
+Packages queried: 1
+Skipped: 0
+Findings: 3
+
+Findings
+========
+demo 1.0.0 (pkg:pypi/demo@1.0.0)
+  - CVE-A
+  - CVE-B
+  - CVE-C
+
+Remediations
+============
+demo 1.0.0
+  Status: upgrade_available
+  Candidate: 2.8
+  Covered: CVE-A, CVE-B
+  Unresolved: CVE-C
+  Rationale: 2.8 is a recommended_fixed_version_candidate based on listed PyPI fixed events for: CVE-A, CVE-B. This is not a verified unaffected version; V0 does not re-query OSV at the candidate. Unresolved findings remain: CVE-C.
+
+Validation (advisory; not executed)
+===================================
+demo 1.0.0
+  [pin_lockfile] Update the pin for demo from 1.0.0 to 2.8 in the project's lockfile or requirements. Advisory only; this tool does not edit files.
+  [install] Install the candidate version in a clean environment.
+    command: pip install 'demo==2.8'
+  [import_smoke] Import the distribution to catch obvious install breakage.
+    command: python -c "import demo"
+  [test_suite] Run the project's test suite against the candidate.
+    command: pytest
+  [review_unresolved] The candidate does not cover every finding. Review unresolved IDs before treating this package as done: CVE-C.
+  [rerun_analysis] After changing pins, generate a new CycloneDX SBOM and re-run this tool. Remaining unresolved findings will still appear.
+    command: sbom-remediate path/to/new-sbom.json
+
+Skipped
+=======
+(none)
