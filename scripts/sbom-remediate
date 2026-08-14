@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""CLI wrapper that does not depend on an editable .pth file.
+
+Python 3.12 skips macOS-hidden .pth files (UF_HIDDEN). Editable installs on
+this machine can therefore leave `sbom_remediation` off sys.path. This wrapper
+adds the project `src/` directory when the package is not already importable.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+
+def _ensure_importable() -> None:
+    try:
+        import sbom_remediation  # noqa: F401
+        return
+    except ImportError:
+        pass
+
+    candidates = [
+        Path(sys.argv[0]).resolve().parent.parent.parent / "src",
+        Path(sys.argv[0]).resolve().parent.parent / "src",
+        Path(sys.prefix).resolve().parent / "src",
+        Path.cwd() / "src",
+    ]
+    seen: set[Path] = set()
+    for src in candidates:
+        try:
+            src = src.resolve()
+        except OSError:
+            continue
+        if src in seen:
+            continue
+        seen.add(src)
+        if (src / "sbom_remediation" / "cli.py").is_file():
+            sys.path.insert(0, str(src))
+            return
+
+
+_ensure_importable()
+from sbom_remediation.cli import main
+
+if __name__ == "__main__":
+    raise SystemExit(main())
