@@ -9,3 +9,6 @@ build/
 .mypy_cache/
 .ruff_cache/
 .DS_Store
+
+# Cross-agent planning artifacts — do not merge to main
+docs/plans/

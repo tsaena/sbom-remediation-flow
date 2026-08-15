@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any, Protocol
 
 import httpx
@@ -9,10 +10,15 @@ from packaging.version import InvalidVersion, Version
 from packageurl import PackageURL
 
 from sbom_remediation.exceptions import VulnerabilitySourceError
-from sbom_remediation.models import PackageRef, PypiRangeEvidence, Vulnerability
+from sbom_remediation.models import (
+    ECOSYSTEM_PYPI,
+    FixEvidence,
+    FixStatus,
+    PackageRef,
+    Vulnerability,
+)
 
 OSV_QUERY_URL = "https://api.osv.dev/v1/query"
-PYPI_ECOSYSTEM = "PyPI"
 
 
 class VulnerabilitySource(Protocol):
@@ -49,7 +55,7 @@ class OsvSource:
 
     def _query_one(self, client: httpx.Client, package: PackageRef) -> tuple[Vulnerability, ...]:
         payload = {
-            "package": {"name": package.name, "ecosystem": PYPI_ECOSYSTEM},
+            "package": {"name": package.name, "ecosystem": ECOSYSTEM_PYPI},
             "version": package.version,
         }
         try:
@@ -91,14 +97,12 @@ def vulnerability_from_osv(record: dict[str, Any], package: PackageRef) -> Vulne
     if not isinstance(summary, str):
         summary = None
 
-    ranges, has_non_ecosystem_fix = _pypi_evidence(record, package)
     return Vulnerability(
         id=vuln_id,
         aliases=aliases,
         summary=summary,
         severity=_severity(record),
-        pypi_ecosystem_ranges=ranges,
-        has_non_ecosystem_fix=has_non_ecosystem_fix,
+        fix=_fix_evidence_from_osv(record, package),
     )
 
 
@@ -125,7 +129,7 @@ def _severity(record: dict[str, Any]) -> str | None:
 
 def _matches_pypi_package(pkg: dict[str, Any], package: PackageRef) -> bool:
     ecosystem = pkg.get("ecosystem")
-    if ecosystem is not None and ecosystem != PYPI_ECOSYSTEM:
+    if ecosystem is not None and ecosystem != ECOSYSTEM_PYPI:
         return False
 
     name = pkg.get("name")
@@ -146,10 +150,64 @@ def _matches_pypi_package(pkg: dict[str, Any], package: PackageRef) -> bool:
     return False
 
 
+@dataclass(frozen=True)
+class _PypiRangeEvidence:
+    """OSV ECOSYSTEM-range parse result. Adapter-private; not part of domain model."""
+
+    fixed_versions: tuple[str, ...]
+    unbounded: bool
+    last_affected_without_fixed: bool
+    unparseable_fixed: bool
+
+    def is_coverable(self) -> bool:
+        return (
+            not self.unbounded
+            and not self.last_affected_without_fixed
+            and not self.unparseable_fixed
+            and len(self.fixed_versions) > 0
+        )
+
+
+def _fix_evidence_from_osv(record: dict[str, Any], package: PackageRef) -> FixEvidence:
+    ranges, has_non_ecosystem_fix = _pypi_evidence(record, package)
+    return _to_fix_evidence(ranges, has_non_ecosystem_fix)
+
+
+def _to_fix_evidence(
+    ranges: tuple[_PypiRangeEvidence, ...], has_non_ecosystem_fix: bool
+) -> FixEvidence:
+    if ranges:
+        if all(rng.is_coverable() for rng in ranges):
+            fixed_versions = tuple(
+                fixed for rng in ranges for fixed in rng.fixed_versions
+            )
+            return FixEvidence(
+                status=FixStatus.KNOWN_VERSIONS,
+                fixed_versions=fixed_versions,
+            )
+        details: list[str] = []
+        if any(rng.unbounded for rng in ranges):
+            details.append("unbounded_range")
+        if any(rng.last_affected_without_fixed for rng in ranges):
+            details.append("last_affected_without_fixed")
+        if any(rng.unparseable_fixed for rng in ranges):
+            details.append("unparseable_fixed")
+        if not details:
+            details.append("incomplete_range")
+        return FixEvidence(
+            status=FixStatus.INCOMPLETE,
+            fixed_versions=tuple(fixed for rng in ranges for fixed in rng.fixed_versions),
+            detail=",".join(details),
+        )
+    if has_non_ecosystem_fix:
+        return FixEvidence(status=FixStatus.NON_PACKAGE, detail="non_ecosystem_fix")
+    return FixEvidence(status=FixStatus.UNKNOWN)
+
+
 def _pypi_evidence(
     record: dict[str, Any], package: PackageRef
-) -> tuple[tuple[PypiRangeEvidence, ...], bool]:
-    ranges: list[PypiRangeEvidence] = []
+) -> tuple[tuple[_PypiRangeEvidence, ...], bool]:
+    ranges: list[_PypiRangeEvidence] = []
     has_non_ecosystem_fix = False
 
     for affected in record.get("affected") or []:
@@ -184,7 +242,7 @@ def _events_have_fixed(events: Any) -> bool:
     return any(isinstance(event, dict) and "fixed" in event for event in events)
 
 
-def _parse_ecosystem_range(events: Any) -> PypiRangeEvidence:
+def _parse_ecosystem_range(events: Any) -> _PypiRangeEvidence:
     if not isinstance(events, list):
         events = []
 
@@ -221,7 +279,7 @@ def _parse_ecosystem_range(events: Any) -> PypiRangeEvidence:
     if open_window and not window_closed_by_fixed:
         unbounded = True
 
-    return PypiRangeEvidence(
+    return _PypiRangeEvidence(
         fixed_versions=tuple(fixed_versions),
         unbounded=unbounded,
         last_affected_without_fixed=last_affected_without_fixed,

@@ -26,6 +26,8 @@ def test_pypi_purl_normalizes_pep503_name() -> None:
     assert names["django"].name == "django"
     assert names["django"].version == "4.2.0"
     assert names["django"].purl == "pkg:pypi/Django@4.2.0"
+    assert names["django"].original_name == "Django"
+    assert names["django"].ecosystem == "PyPI"
 
 
 def test_missing_purl_is_skipped() -> None:
