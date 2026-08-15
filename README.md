@@ -3,10 +3,13 @@
 Python 3.12+ CLI that reads a CycloneDX JSON SBOM, queries OSV for explicit PyPI packages, and prints package-local remediation *candidates* plus advisory validation steps.
 
 ```text
-CycloneDX JSON → normalized PyPI packages → OSV findings
+CycloneDX JSON → normalized PyPI packages → OSV enrichment adapter
+  → normalized findings (FixEvidence)
   → deterministic package-local remediation recommendations
   → advisory validation steps → CLI report
 ```
+
+CycloneDX + OSV is the supported input path today. Remediation logic consumes scanner-neutral fix evidence so additional scanner adapters can be added later without becoming a general-purpose vulnerability scanner.
 
 This is a learning / portfolio project, not a production scanner.
 

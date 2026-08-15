@@ -5,10 +5,13 @@ from pathlib import Path
 from packaging.version import Version
 
 from sbom_remediation.models import (
+    ECOSYSTEM_PYPI,
     Finding,
+    FixEvidence,
+    FixStatus,
     PackageRef,
-    PypiRangeEvidence,
     Vulnerability,
+    normalize_ecosystem,
 )
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -23,14 +26,16 @@ def package_ref(
     *,
     purl: str | None = None,
     bom_ref: str | None = None,
+    original_name: str | None = None,
 ) -> PackageRef:
     return PackageRef(
-        ecosystem="PyPI",
+        ecosystem=normalize_ecosystem(ECOSYSTEM_PYPI),
         name=name,
         version=version,
         parsed_version=Version(version),
         purl=purl or f"pkg:pypi/{name}@{version}",
         bom_ref=bom_ref,
+        original_name=original_name or name,
     )
 
 
@@ -40,15 +45,10 @@ def coverable_vuln(vuln_id: str, fixed: str, summary: str | None = None) -> Vuln
         aliases=(),
         summary=summary,
         severity=None,
-        pypi_ecosystem_ranges=(
-            PypiRangeEvidence(
-                fixed_versions=(fixed,),
-                unbounded=False,
-                last_affected_without_fixed=False,
-                unparseable_fixed=False,
-            ),
+        fix=FixEvidence(
+            status=FixStatus.KNOWN_VERSIONS,
+            fixed_versions=(fixed,),
         ),
-        has_non_ecosystem_fix=False,
     )
 
 
@@ -65,8 +65,7 @@ def uncoverable_vuln(
             aliases=(),
             summary=None,
             severity=None,
-            pypi_ecosystem_ranges=(),
-            has_non_ecosystem_fix=True,
+            fix=FixEvidence(status=FixStatus.NON_PACKAGE, detail="non_ecosystem_fix"),
         )
     if unbounded:
         return Vulnerability(
@@ -74,25 +73,30 @@ def uncoverable_vuln(
             aliases=(),
             summary=None,
             severity=None,
-            pypi_ecosystem_ranges=(
-                PypiRangeEvidence(
-                    fixed_versions=(fixed or "2.5",),
-                    unbounded=True,
-                    last_affected_without_fixed=False,
-                    unparseable_fixed=False,
-                ),
+            fix=FixEvidence(
+                status=FixStatus.INCOMPLETE,
+                fixed_versions=(fixed or "2.5",),
+                detail="unbounded_range",
             ),
-            has_non_ecosystem_fix=False,
         )
     return Vulnerability(
         id=vuln_id,
         aliases=(),
         summary=None,
         severity=None,
-        pypi_ecosystem_ranges=(),
-        has_non_ecosystem_fix=False,
+        fix=FixEvidence(status=FixStatus.UNKNOWN),
     )
 
 
-def finding(package: PackageRef, vulnerability: Vulnerability) -> Finding:
-    return Finding(package=package, vulnerability=vulnerability)
+def finding(
+    package: PackageRef,
+    vulnerability: Vulnerability,
+    *,
+    source: str = "osv",
+) -> Finding:
+    return Finding(
+        package=package,
+        vulnerability=vulnerability,
+        source=source,
+        source_vulnerability_id=vulnerability.id,
+    )

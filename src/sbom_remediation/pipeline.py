@@ -34,7 +34,14 @@ def analyze(path: str | Path, source: VulnerabilitySource) -> AnalysisReport:
     findings: list[Finding] = []
     for package in packages:
         for vulnerability in vuln_map.get(package, ()):
-            findings.append(Finding(package=package, vulnerability=vulnerability))
+            findings.append(
+                Finding(
+                    package=package,
+                    vulnerability=vulnerability,
+                    source="osv",
+                    source_vulnerability_id=vulnerability.id,
+                )
+            )
 
     remediations = []
     plans = []

@@ -4,7 +4,14 @@ from packaging.utils import canonicalize_name
 from packaging.version import InvalidVersion, Version
 from packageurl import PackageURL
 
-from sbom_remediation.models import Component, PackageRef, Skip, SkipReason
+from sbom_remediation.models import (
+    ECOSYSTEM_PYPI,
+    Component,
+    PackageRef,
+    Skip,
+    SkipReason,
+    normalize_ecosystem,
+)
 
 
 def to_package_ref(component: Component) -> PackageRef | Skip:
@@ -38,10 +45,11 @@ def to_package_ref(component: Component) -> PackageRef | Skip:
         return Skip(component=component, reason=SkipReason.INVALID_VERSION)
 
     return PackageRef(
-        ecosystem="PyPI",
+        ecosystem=normalize_ecosystem(ECOSYSTEM_PYPI),
         name=canonicalize_name(purl.name),
         version=version_str,
         parsed_version=parsed,
         purl=component.purl,
         bom_ref=component.bom_ref,
+        original_name=component.name or purl.name,
     )

@@ -4,6 +4,7 @@ import httpx
 import pytest
 
 from sbom_remediation.exceptions import VulnerabilitySourceError
+from sbom_remediation.models import FixStatus
 from sbom_remediation.sources import OsvSource, vulnerability_from_osv
 
 from tests.helpers import OSV, package_ref
@@ -16,8 +17,8 @@ def test_recorded_jinja2_payload_maps_coverable_fixes() -> None:
     assert all(item is not None for item in mapped)
     assert mapped[0].id == "GHSA-cpwx-vrp4-4pq7"
     assert "CVE-2025-27516" in mapped[0].aliases
-    assert mapped[0].pypi_ecosystem_ranges[0].fixed_versions == ("3.1.6",)
-    assert mapped[0].pypi_ecosystem_ranges[0].is_coverable()
+    assert mapped[0].fix.status is FixStatus.KNOWN_VERSIONS
+    assert mapped[0].fix.fixed_versions == ("3.1.6",)
 
 
 def test_withdrawn_record_is_dropped() -> None:
@@ -31,9 +32,9 @@ def test_unbounded_range_is_not_coverable() -> None:
     package = package_ref("demo", "1.0.0")
     vuln = vulnerability_from_osv(payload["vulns"][0], package)
     assert vuln is not None
-    assert vuln.pypi_ecosystem_ranges[0].unbounded is True
-    assert vuln.pypi_ecosystem_ranges[0].fixed_versions == ("2.5",)
-    assert not vuln.pypi_ecosystem_ranges[0].is_coverable()
+    assert vuln.fix.status is FixStatus.INCOMPLETE
+    assert "unbounded_range" in (vuln.fix.detail or "")
+    assert vuln.fix.fixed_versions == ("2.5",)
 
 
 def test_osv_source_uses_query_payload_and_drops_withdrawn() -> None:
@@ -74,8 +75,8 @@ def test_last_affected_without_fixed_is_not_coverable() -> None:
     }
     vuln = vulnerability_from_osv(record, package_ref())
     assert vuln is not None
-    assert vuln.pypi_ecosystem_ranges[0].last_affected_without_fixed is True
-    assert not vuln.pypi_ecosystem_ranges[0].is_coverable()
+    assert vuln.fix.status is FixStatus.INCOMPLETE
+    assert "last_affected_without_fixed" in (vuln.fix.detail or "")
 
 
 def test_git_only_range_is_non_ecosystem_fix() -> None:
@@ -96,8 +97,8 @@ def test_git_only_range_is_non_ecosystem_fix() -> None:
     }
     vuln = vulnerability_from_osv(record, package_ref())
     assert vuln is not None
-    assert vuln.pypi_ecosystem_ranges == ()
-    assert vuln.has_non_ecosystem_fix is True
+    assert vuln.fix.status is FixStatus.NON_PACKAGE
+    assert vuln.fix.fixed_versions == ()
 
 
 def test_osv_http_error_fails_closed() -> None:

@@ -2,9 +2,30 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Literal
 
 from packaging.version import Version
+
+# Canonical ecosystem identifiers (OSV-aligned spelling). Adapters must pass
+# values through normalize_ecosystem(); do not emit arbitrary casing/aliases.
+ECOSYSTEM_PYPI = "PyPI"
+
+_ECOSYSTEM_ALIASES: dict[str, str] = {
+    "pypi": ECOSYSTEM_PYPI,
+}
+
+
+def normalize_ecosystem(raw: str) -> str:
+    """Return a canonical ecosystem identifier.
+
+    Unknown ecosystems raise ValueError so adapters cannot silently introduce
+    inconsistent naming. Extend _ECOSYSTEM_ALIASES when adding ecosystems.
+    """
+
+    key = raw.strip().lower()
+    try:
+        return _ECOSYSTEM_ALIASES[key]
+    except KeyError as exc:
+        raise ValueError(f"unsupported or unnormalized ecosystem: {raw!r}") from exc
 
 
 class SkipReason(StrEnum):
@@ -19,6 +40,15 @@ class RemediationStatus(StrEnum):
     UPGRADE_AVAILABLE = "upgrade_available"
     NO_KNOWN_FIX = "no_known_fix"
     NON_ECOSYSTEM_FIX_ONLY = "non_ecosystem_fix_only"
+
+
+class FixStatus(StrEnum):
+    """Normalized fix-evidence completeness for remediation reasoning."""
+
+    KNOWN_VERSIONS = "known_versions"
+    INCOMPLETE = "incomplete"
+    NON_PACKAGE = "non_package"
+    UNKNOWN = "unknown"
 
 
 @dataclass(frozen=True)
@@ -41,32 +71,24 @@ class Skip:
 
 @dataclass(frozen=True)
 class PackageRef:
-    """Queryable PyPI identity derived from an explicit pkg:pypi purl."""
+    """Queryable package instance: canonical ecosystem + identity + provenance."""
 
-    ecosystem: Literal["PyPI"]
+    ecosystem: str
     name: str
     version: str
     parsed_version: Version
     purl: str
     bom_ref: str | None
+    original_name: str | None = None
 
 
 @dataclass(frozen=True)
-class PypiRangeEvidence:
-    """Fix evidence from one OSV ECOSYSTEM range for this PyPI package."""
+class FixEvidence:
+    """Scanner-neutral fix evidence consumed by remediation."""
 
-    fixed_versions: tuple[str, ...]
-    unbounded: bool
-    last_affected_without_fixed: bool
-    unparseable_fixed: bool
-
-    def is_coverable(self) -> bool:
-        return (
-            not self.unbounded
-            and not self.last_affected_without_fixed
-            and not self.unparseable_fixed
-            and len(self.fixed_versions) > 0
-        )
+    status: FixStatus
+    fixed_versions: tuple[str, ...] = ()
+    detail: str | None = None
 
 
 @dataclass(frozen=True)
@@ -75,14 +97,15 @@ class Vulnerability:
     aliases: tuple[str, ...]
     summary: str | None
     severity: str | None
-    pypi_ecosystem_ranges: tuple[PypiRangeEvidence, ...]
-    has_non_ecosystem_fix: bool
+    fix: FixEvidence
 
 
 @dataclass(frozen=True)
 class Finding:
     package: PackageRef
     vulnerability: Vulnerability
+    source: str
+    source_vulnerability_id: str
 
 
 @dataclass(frozen=True)

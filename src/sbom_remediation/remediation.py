@@ -6,6 +6,7 @@ from packaging.version import Version
 
 from sbom_remediation.models import (
     Finding,
+    FixStatus,
     PackageRef,
     Remediation,
     RemediationStatus,
@@ -14,25 +15,18 @@ from sbom_remediation.models import (
 
 
 def is_coverable(vulnerability: Vulnerability) -> bool:
-    ranges = vulnerability.pypi_ecosystem_ranges
-    if not ranges:
-        return False
-    return all(rng.is_coverable() for rng in ranges)
+    fix = vulnerability.fix
+    return fix.status is FixStatus.KNOWN_VERSIONS and len(fix.fixed_versions) > 0
 
 
 def fix_floor(vulnerability: Vulnerability) -> Version | None:
     if not is_coverable(vulnerability):
         return None
-    versions = [
-        Version(fixed)
-        for rng in vulnerability.pypi_ecosystem_ranges
-        for fixed in rng.fixed_versions
-    ]
-    return max(versions)
+    return max(Version(fixed) for fixed in vulnerability.fix.fixed_versions)
 
 
 def recommend(package: PackageRef, findings: Sequence[Finding]) -> Remediation:
-    """One package-local candidate from listed PyPI fixed events, with uncertainty preserved."""
+    """One package-local candidate from listed fixed versions, with uncertainty preserved."""
 
     ordered = tuple(findings)
     coverable: list[tuple[Finding, Version]] = []
@@ -54,7 +48,10 @@ def recommend(package: PackageRef, findings: Sequence[Finding]) -> Remediation:
     else:
         candidate = None
         covered = ()
-        if any(finding.vulnerability.has_non_ecosystem_fix for finding in ordered):
+        if any(
+            finding.vulnerability.fix.status is FixStatus.NON_PACKAGE
+            for finding in ordered
+        ):
             status = RemediationStatus.NON_ECOSYSTEM_FIX_ONLY
         else:
             status = RemediationStatus.NO_KNOWN_FIX
